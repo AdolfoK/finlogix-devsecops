@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LogixPortal | FinLogix Austral SpA</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header>
+    <h1>LogixPortal</h1>
+    <p>Portal de Transportistas y Clientes &middot; FinLogix Austral SpA</p>
+  </header>
+  <main>
+    <section class="card">
+      <h2>Estado del servicio</h2>
+      <p id="health">Consultando /health ...</p>
+    </section>
+    <section class="card" id="login-card">
+      <h2>Iniciar sesi&oacute;n</h2>
+      <form id="login-form" autocomplete="off">
+        <label for="username">Usuario</label>
+        <input id="username" name="username" required maxlength="64">
+        <label for="password">Contrase&ntilde;a</label>
+        <input id="password" name="password" type="password" required maxlength="128">
+        <button type="submit">Ingresar</button>
+      </form>
+      <p id="login-msg" class="msg"></p>
+    </section>
+    <section class="card hidden" id="data-card">
+      <h2>Liquidaciones</h2>
+      <p id="served-by" class="muted"></p>
+      <table>
+        <thead><tr><th>ID</th><th>Gu&iacute;a</th><th>Transportista</th><th>Cliente</th><th>Monto (CLP)</th><th>Estado</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <button id="logout" type="button">Cerrar sesi&oacute;n</button>
+    </section>
+  </main>
+  <footer>Frontend contenedorizado (Nginx no-root) detr&aacute;s de un Application Load Balancer Multi-AZ</footer>
+  <script src="app.js"></script>
+</body>
+</html>

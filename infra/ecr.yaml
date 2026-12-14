@@ -1,0 +1,77 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  FinLogix Austral SpA - Repositorios privados Amazon ECR para las imagenes Docker
+  de LogixPay-API (backend) y LogixPortal (frontend). Se despliega antes que la
+  plataforma para que el pipeline pueda publicar las imagenes ya escaneadas por Trivy.
+
+Parameters:
+  ProjectName:
+    Type: String
+    Default: finlogix
+    AllowedPattern: "^[a-z0-9-]+$"
+    Description: Prefijo en minusculas para nombrar los recursos.
+
+Resources:
+  BackendRepository:
+    Type: AWS::ECR::Repository
+    Metadata:
+      checkov:
+        skip:
+          - id: CKV_AWS_136
+            comment: Cifrado en reposo con AES-256 administrado por AWS; una CMK de KMS se deja como mejora (riesgo residual documentado).
+    Properties:
+      RepositoryName: !Sub "${ProjectName}/logixpay-api"
+      ImageTagMutability: IMMUTABLE
+      EmptyOnDelete: true
+      ImageScanningConfiguration:
+        ScanOnPush: true
+      EncryptionConfiguration:
+        EncryptionType: AES256
+      LifecyclePolicy:
+        LifecyclePolicyText: |
+          {"rules":[{"rulePriority":1,"description":"Conservar las ultimas 10 imagenes",
+            "selection":{"tagStatus":"any","countType":"imageCountMoreThan","countNumber":10},
+            "action":{"type":"expire"}}]}
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectName
+
+  FrontendRepository:
+    Type: AWS::ECR::Repository
+    Metadata:
+      checkov:
+        skip:
+          - id: CKV_AWS_136
+            comment: Cifrado en reposo con AES-256 administrado por AWS; una CMK de KMS se deja como mejora (riesgo residual documentado).
+    Properties:
+      RepositoryName: !Sub "${ProjectName}/logixportal"
+      ImageTagMutability: IMMUTABLE
+      EmptyOnDelete: true
+      ImageScanningConfiguration:
+        ScanOnPush: true
+      EncryptionConfiguration:
+        EncryptionType: AES256
+      LifecyclePolicy:
+        LifecyclePolicyText: |
+          {"rules":[{"rulePriority":1,"description":"Conservar las ultimas 10 imagenes",
+            "selection":{"tagStatus":"any","countType":"imageCountMoreThan","countNumber":10},
+            "action":{"type":"expire"}}]}
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectName
+
+Outputs:
+  BackendRepositoryUri:
+    Description: URI del repositorio ECR del backend
+    Value: !GetAtt BackendRepository.RepositoryUri
+    Export:
+      Name: !Sub "${AWS::StackName}-BackendRepositoryUri"
+  FrontendRepositoryUri:
+    Description: URI del repositorio ECR del frontend
+    Value: !GetAtt FrontendRepository.RepositoryUri
+    Export:
+      Name: !Sub "${AWS::StackName}-FrontendRepositoryUri"
+  BackendRepositoryName:
+    Value: !Ref BackendRepository
+  FrontendRepositoryName:
+    Value: !Ref FrontendRepository
