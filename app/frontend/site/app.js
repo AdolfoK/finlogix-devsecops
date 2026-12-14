@@ -24,7 +24,7 @@ async function loadData() {
   const r = await fetch("/api/v1/liquidaciones", { headers: { Authorization: "Bearer " + token } });
   if (!r.ok) { el("login-msg").textContent = "Sesion invalida o expirada"; logout(); return; }
   const d = await r.json();
-  el("served-by").textContent = "Usuario: " + d.usuario + " | Nodo: " + d.atendido_por.instance_id + " (" + d.atendido_por.az + ")";
+  el("served-by").textContent = "Usuario: " + d.usuario + " | Rol: " + d.rol + " | Nodo: " + d.atendido_por.instance_id + " (" + d.atendido_por.az + ")";
   const tbody = el("rows");
   tbody.replaceChildren();
   d.liquidaciones.forEach(function (l) {
@@ -38,6 +38,10 @@ async function loadData() {
 }
 
 function logout() {
+  if (token) {
+    // revoca la sesion en Cognito (GlobalSignOut) antes de olvidar el token
+    fetch("/api/v1/auth/logout", { method: "POST", headers: { Authorization: "Bearer " + token } }).catch(function () {});
+  }
   token = null;
   el("data-card").classList.add("hidden");
   el("login-card").classList.remove("hidden");

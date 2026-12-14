@@ -300,30 +300,81 @@ Resources:
       SourceSecurityGroupId: !Ref AlbSecurityGroup
 
   # =====================================================================
-  # SECRETOS (NIST IA-5, SC-28): generados por AWS, cifrados con KMS,
-  # nunca escritos en el codigo ni en la plantilla.
+  # IDENTIDAD DE LA APLICACION: Amazon Cognito (NIST AC-2, AC-3, IA-2, IA-5, AC-12)
+  #   Grupos = roles de la aplicacion: transportistas, clientes y auditores.
+  #   Altas solo por el administrador; contrasenas robustas; tokens de 60 min.
   # =====================================================================
-  AppCredentialsSecret:
-    Type: AWS::SecretsManager::Secret
-    Metadata:
-      checkov:
-        skip:
-          - id: CKV_AWS_149
-            comment: Cifrado con la llave KMS administrada aws/secretsmanager. CMK propia queda como mejora.
-          - id: CKV2_AWS_57
-            comment: La rotacion automatica requiere una Lambda; se documenta como riesgo residual (rotacion manual).
+  AppUserPool:
+    Type: AWS::Cognito::UserPool
     Properties:
-      Name: !Sub "${ProjectName}/logixpay/app-credentials"
-      Description: Credenciales del usuario operador de LogixPay-API (generadas automaticamente)
-      GenerateSecretString:
-        SecretStringTemplate: '{"username": "operador"}'
-        GenerateStringKey: password
-        PasswordLength: 24
-        ExcludePunctuation: true
-      Tags:
-        - { Key: Project, Value: !Ref ProjectName }
+      UserPoolName: !Sub "${ProjectName}-usuarios"
+      AdminCreateUserConfig:
+        AllowAdminCreateUserOnly: true
+      UsernameConfiguration:
+        CaseSensitive: false
+      Policies:
+        PasswordPolicy:
+          MinimumLength: 10
+          RequireLowercase: true
+          RequireUppercase: true
+          RequireNumbers: true
+          RequireSymbols: true
+          TemporaryPasswordValidityDays: 3
+      AccountRecoverySetting:
+        RecoveryMechanisms:
+          - Name: admin_only
+            Priority: 1
+      MfaConfiguration: "OFF"
+      DeletionProtection: INACTIVE
+      UserPoolTags:
+        Project: !Ref ProjectName
 
-  JwtSigningSecret:
+  AppUserPoolClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      ClientName: logixpay-api
+      UserPoolId: !Ref AppUserPool
+      GenerateSecret: true
+      ExplicitAuthFlows:
+        - ALLOW_USER_PASSWORD_AUTH
+        - ALLOW_REFRESH_TOKEN_AUTH
+      PreventUserExistenceErrors: ENABLED
+      EnableTokenRevocation: true
+      AccessTokenValidity: 60
+      IdTokenValidity: 60
+      RefreshTokenValidity: 12
+      TokenValidityUnits:
+        AccessToken: minutes
+        IdToken: minutes
+        RefreshToken: hours
+
+  GroupTransportistas:
+    Type: AWS::Cognito::UserPoolGroup
+    Properties:
+      UserPoolId: !Ref AppUserPool
+      GroupName: transportistas
+      Description: Ven solo sus propias liquidaciones
+      Precedence: 30
+
+  GroupClientes:
+    Type: AWS::Cognito::UserPoolGroup
+    Properties:
+      UserPoolId: !Ref AppUserPool
+      GroupName: clientes
+      Description: Clientes corporativos - ven solo sus propias liquidaciones
+      Precedence: 20
+
+  GroupAuditores:
+    Type: AWS::Cognito::UserPoolGroup
+    Properties:
+      UserPoolId: !Ref AppUserPool
+      GroupName: auditores
+      Description: Lectura de todas las liquidaciones, sin modificar
+      Precedence: 10
+
+  # Secreto del app client guardado en Secrets Manager (NIST IA-5, SC-28):
+  # no aparece en el codigo ni en el contenedor; la API lo lee con el rol de la instancia.
+  CognitoClientSecret:
     Type: AWS::SecretsManager::Secret
     Metadata:
       checkov:
@@ -331,15 +382,11 @@ Resources:
           - id: CKV_AWS_149
             comment: Cifrado con la llave KMS administrada aws/secretsmanager. CMK propia queda como mejora.
           - id: CKV2_AWS_57
-            comment: La rotacion automatica requiere una Lambda; se documenta como riesgo residual (rotacion manual).
+            comment: El secreto lo emite Cognito; su rotacion requiere una Lambda y se documenta como riesgo residual.
     Properties:
-      Name: !Sub "${ProjectName}/logixpay/jwt-signing-key"
-      Description: Llave de firma HS256 de los tokens JWT de LogixPay-API
-      GenerateSecretString:
-        SecretStringTemplate: '{"purpose": "jwt-hs256"}'
-        GenerateStringKey: signing_key
-        PasswordLength: 64
-        ExcludePunctuation: true
+      Name: !Sub "${ProjectName}/logixpay/cognito-client"
+      Description: Secreto del app client de Cognito usado por LogixPay-API
+      SecretString: !Sub '{"client_id": "${AppUserPoolClient}", "client_secret": "${AppUserPoolClient.ClientSecret}"}'
       Tags:
         - { Key: Project, Value: !Ref ProjectName }
 
@@ -725,8 +772,9 @@ Resources:
                   --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true \
                   --memory 384m --pids-limit 200 \
                   -e AWS_REGION="$REGION" \
-                  -e APP_CREDENTIALS_SECRET_ARN="${AppCredentialsSecret}" \
-                  -e JWT_SECRET_ARN="${JwtSigningSecret}" \
+                  -e COGNITO_USER_POOL_ID="${AppUserPool}" \
+                  -e COGNITO_CLIENT_ID="${AppUserPoolClient}" \
+                  -e COGNITO_CLIENT_SECRET_ARN="${CognitoClientSecret}" \
                   -e INSTANCE_ID="$INSTANCE_ID" -e AVAILABILITY_ZONE="$AZ" \
                   "$BACKEND_IMAGE"
 
@@ -782,9 +830,11 @@ Outputs:
     Value: !Ref ArtifactsBucket
   LogsBucketName:
     Value: !Ref LogsBucket
-  AppCredentialsSecretArn:
-    Description: ARN del secreto con las credenciales del operador (leer con Secrets Manager)
-    Value: !Ref AppCredentialsSecret
+  UserPoolId:
+    Description: User Pool de Cognito (usuarios y grupos de la aplicacion)
+    Value: !Ref AppUserPool
+  UserPoolClientId:
+    Value: !Ref AppUserPoolClient
   CloudTrailName:
     Condition: CreateTrail
     Value: !Ref AuditTrail
